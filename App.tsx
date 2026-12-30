@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { IRAQ, Data, Ev, Settings, load, day } from './api'
 import { Article, build, polish, html } from './write'
 import { cards } from './card'
+import { Editor } from './editor'
 import './index.css'
 
 const saved = (): Settings => { const d = { apiKey: '', countryId: IRAQ, aiKey: '' }
@@ -65,7 +66,7 @@ function App() {
       await new Promise(done => setTimeout(done, 700))
     }
   }
-  const out = a ? html(a, s, date, pics, seed) : ''
+  const out = a ? html(a, s, date, Object.keys(links).length ? links : pics, seed) : ''
 
   return <div className="max-w-3xl mx-auto p-3">
     <header className="text-center border-y-4 border-double border-black py-3">
@@ -85,13 +86,13 @@ function App() {
     <p role="status">{msg}</p>
     {a && <main className="paper">
       <nav className="flex flex-wrap gap-2 mb-3">{a.sections.map(x => <a key={x.id} className="underline" href={`#${x.id}`}>{x.title}</a>)}</nav>
-      <article dangerouslySetInnerHTML={{ __html: out }} />
+      <Editor html={out} aiKey={s.aiKey} busy={busy} onCopy={copyText} />
       {Object.values(links).flat().map((u, i) => <div key={u} className="flex items-center gap-2 mt-2">
         <img src={u} alt="" style={{ width: 90 }} />
         <button className="btn" onClick={() => navigator.clipboard.writeText(u).then(() => setMsg(`نُسخ رابط الصورة ${i + 1}`), () => setMsg('تعذر النسخ'))}>نسخ رابط الصورة {i + 1}</button>
       </div>)}
       <p role="status">{msg}</p>
-      <div className="flex gap-2 mt-4"><button className="btn main" onClick={() => copyText(html(a, s, date, links, seed))}>⎘ نسخ HTML</button><button className="btn" onClick={downloadAll}>تحميل كل الصور</button></div>
+      <div className="flex gap-2 mt-4"><button className="btn" onClick={downloadAll}>تحميل كل الصور</button></div>
     </main>}
     {data && <button className="underline text-sm mt-4" onClick={() => navigator.clipboard.writeText(JSON.stringify([...new Map(data.raw.map(e => [e.data?.type, e])).values()])).then(() => setMsg('نُسخت عينة السجل'), () => setMsg('تعذر النسخ'))}>نسخ عينة من السجل الخام</button>}
     {open && <div className="fixed inset-0 bg-black/60 grid place-items-center p-4 overflow-auto">
