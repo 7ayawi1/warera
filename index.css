@@ -1,0 +1,9 @@
+@import "tailwindcss";
+body{background:#152019;color:#eef0e9;font-family:'IBM Plex Sans Arabic',sans-serif}
+h1,h2{font-family:'Reem Kufi',sans-serif}
+.btn{border:1px solid #4d6654;border-radius:4px;padding:.4rem .8rem;cursor:pointer}
+.btn:disabled{opacity:.5}
+.main{background:#b3202a;border-color:#b3202a}
+.card{background:#1e2d23;border-inline-start:4px solid #2f8f55;padding:1rem}
+article h2{font-size:1.5rem;margin-bottom:.5rem}article p{margin-bottom:.7rem;line-height:1.9}
+input{width:100%;background:#152019;border:1px solid #4d6654;padding:.5rem}
