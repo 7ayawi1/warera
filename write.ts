@@ -20,6 +20,11 @@ export function build(data: Data, events: Ev[], scope: string): Article {
   }
   const text = (e: Ev) => {
     const { at, def, won, lost } = sides(e), where = e.region ? ` في ${e.region}` : ''
+    const country = name(e.d.country), pair = e.names.join(' و')
+    if (e.type === 'allianceMemberJoined' && country) return `${country} تنضم إلى تحالف ${e.d.allianceName}`
+    if (e.type === 'allianceMemberLeft' && country) return `${country} تغادر تحالف ${e.d.allianceName}`
+    if (e.type === 'newPresident' && country) return `رئيس جديد في ${country}`
+    if (e.type === 'regionTransfer') return `انتقال إقليم${e.region ? ` ${e.region}` : ''} بين ${pair}`
     if (won && lost) return `فوز ${won} على ${lost}${where}`
     if (e.type === 'battleOpened' && at && def) return `${at} تفتح معركة ضد ${def}${where}`
     if (e.type === 'warDeclared' && at && def) return `${at} تعلن الحرب على ${def}`
@@ -28,7 +33,7 @@ export function build(data: Data, events: Ev[], scope: string): Article {
   const line = (e: Ev) => `${time(e.at)}: ${text(e)}`
   const pick = (re: RegExp) => events.filter(e => re.test(e.type))
   const ended = pick(/^battleEnded$/), opened = pick(/^battleOpened$/), money = pick(/^countryMoneyTransfer$/)
-  const diplo = pick(/pact|alliance|peace|warDeclared/i)
+  const diplo = pick(/pact|alliance|peace|warDeclared|regionTransfer|newPresident/i)
   const wins: Record<string, Ev[]> = {}
   ended.forEach(e => { const w = sides(e).won; if (w) (wins[w] ??= []).push(e) })
   const best = Object.entries(wins).sort((a, b) => b[1].length - a[1].length)[0]
@@ -43,7 +48,7 @@ export function build(data: Data, events: Ev[], scope: string): Article {
     const from = name(field(e.d, /^(from|sender|source)/i)), to = name(field(e.d, /^(to|receiver|recipient|target)/i))
     if (v) total += v
     if (v && to) got[to] = (got[to] ?? 0) + v
-    return `${time(e.at)}: ${from && to ? `من ${from} إلى ${to}` : e.names.join(' و')}${v ? `، ${fmt(v)} عملة` : ''}`
+    return `${time(e.at)}: ${from && to ? `من ${from} إلى ${to}` : `تحويل بين ${e.names.join(' و')}`}${v ? `، ${fmt(v)} عملة` : ''}`
   })
   const c = data.c
   const indicators = [c.money != null && `الخزينة: ${fmt(c.money)}`, c.currentPopulation != null && `السكان: ${fmt(c.currentPopulation)}`,
