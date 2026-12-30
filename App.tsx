@@ -34,7 +34,7 @@ function App() {
     await document.fonts.load("600 40px 'Reem Kufi'", 'موجز')
     const made = Object.fromEntries(art.sections.map((x, i) => [x.id, cards(x, date, data!.flags, n + i, 'موجز العراق')]))
     setPics(made)
-    if (s.imgKey) { setBusy(true); setMsg('يرفع الصور…')
+    { setBusy(true); setMsg('يرفع الصور…')
       try { setLinks(Object.fromEntries(await Promise.all(Object.entries(made).map(async ([k, v]) => [k, await Promise.all(v.map(upload))])))) }
       catch (e) { note = `تعذر رفع الصور: ${(e as Error).message}. ` }
       setBusy(false) }
@@ -50,8 +50,10 @@ function App() {
     catch { setMsg('تعذر النسخ من المتصفح.') }
   }
   async function upload(src: string) {
-    const body = new FormData(); body.append('image', src.split(',')[1])
-    const r = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(s.imgKey!)}`, { method: 'POST', body })
+    const image = src.split(',')[1]
+    const r = s.imgKey
+      ? await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(s.imgKey)}`, { method: 'POST', body: new URLSearchParams({ image }) })
+      : await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) })
     if (!r.ok) throw new Error(`خطأ ${r.status}`)
     return (await r.json()).data.url as string
   }
