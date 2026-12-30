@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   const prompt = ART[req.query.id]
   if (!prompt) return res.status(400).json({ error: 'unknown id' })
   if (!key) return res.status(500).json({ error: 'POLLINATIONS_API_KEY missing' })
-  const p = encodeURIComponent(`${prompt}, vintage newspaper painted illustration, no text, no flags`)
+  const p = encodeURIComponent(`${prompt}, vintage painted illustration, no text, no letters, no typography, no flags`)
   const r = await fetch(`https://gen.pollinations.ai/image/${p}?width=1024&height=512`, {
     headers: { Authorization: `Bearer ${key}` },
   })
