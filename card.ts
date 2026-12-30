@@ -6,7 +6,7 @@ const ACCENTS = ['#8c1c24', '#173a5e', '#1f5c3a', '#7a4a12', '#4a2560']
 const art = (id: string) => new Promise<HTMLImageElement | null>(done => {
   const img = new Image()
   img.onload = () => done(img); img.onerror = () => done(null); setTimeout(() => done(null), 55000)
-  img.src = `/api/art?id=${id}`
+  img.src = `/api/art?id=${id}&v=2`
 })
 
 // قص من المنتصف بدل المط
@@ -37,10 +37,16 @@ export async function cards(s: Section, date: string, flags: Map<string, string>
       const w = part.length === 1 ? 1000 : 490, left = part.length === 1 ? 40 : i % 2 ? 40 : 550
       const y = top + Math.floor(i / 2) * 330, mid = left + w / 2
       fill('#fffaf0', left, y, w, 310); x.strokeStyle = accent; x.strokeRect(left, y, w, 310)
-      const side = (name: string, at: number) => {
-        text(flags.get(name) ?? '', 118, at, y + 125, '#000', 180, 'sans-serif'); text(name, 34, at, y + 180, '#1b1712', w / 2 - 20) }
-      if (r.b) { side(r.a, mid + w / 4); side(r.b, mid - w / 4) } else side(r.a, mid)
-      fill(accent, left + 30, y + 200, w - 60, 62); text(r.verb, 40, mid, y + 245, '#fff', w - 80)
+      const won = r.verb === 'ينتصر' && !!r.b
+      const roles = won ? ['🏆 الفائز', 'الخاسر'] : r.verb === 'يهاجم' ? ['المهاجم', 'المدافع'] : ['', '']
+      const side = (name: string, at: number, k: number) => {
+        if (won && k === 0) fill('#f6dc8c', at - w / 4 + 8, y + 8, w / 2 - 16, 186)
+        x.globalAlpha = won && k === 1 ? 0.35 : 1
+        text(flags.get(name) ?? '', 100, at, y + 138, '#000', 180, 'sans-serif'); text(name, 34, at, y + 182, '#1b1712', w / 2 - 20)
+        x.globalAlpha = 1
+        if (r.b) text(roles[k], 28, at, y + 40, won && k === 1 ? '#777' : '#1b1712', w / 2 - 20) }
+      if (r.b) { side(r.a, mid + w / 4, 0); side(r.b, mid - w / 4, 1) } else side(r.a, mid, 0)
+      fill(accent, left + 30, y + 200, w - 60, 62); text(won ? `فوز ${r.a}` : r.verb, 40, mid, y + 245, '#fff', w - 80)
       text(r.time, 30, mid, y + 298)
     })
     out.push(c.toDataURL('image/jpeg', 0.9))
