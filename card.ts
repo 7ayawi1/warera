@@ -1,22 +1,24 @@
 import type { Section, Row } from './write'
 const TITLE: Record<string, string> = { top: 'خبر اليوم', world: 'حرب ودبلوماسية', money: 'المشهد الاقتصادي', radar: 'رادار المعارك', front: 'جبهة مفتوحة' }
-const ART: Record<string, string> = { top: 'victorious army with tanks on a hill at sunrise', world: 'diplomatic signing table with old map and fountain pen',
-  money: 'stacks of gold coins, ledger book and world map', radar: 'tanks advancing across desert after battle', front: 'soldier with binoculars overlooking a front line at dusk' }
 const ACCENTS = ['#8c1c24', '#173a5e', '#1f5c3a', '#7a4a12', '#4a2560']
 
 // رسمة الخلفية اختيارية: إن فشل التحميل تُرسم البطاقة بدونها
-const art = (id: string, key: string) => new Promise<HTMLImageElement | null>(done => {
-  const img = new Image(); img.crossOrigin = 'anonymous'
-  const p = encodeURIComponent(`${ART[id]}, vintage newspaper painted illustration, no text, no flags`)
-  img.onload = () => done(img); img.onerror = () => done(null); setTimeout(() => done(null), 25000)
-  img.src = key ? `https://gen.pollinations.ai/image/${p}?width=1024&height=512&key=${encodeURIComponent(key)}`
-    : `https://image.pollinations.ai/prompt/${p}?width=1024&height=512`
+const art = (id: string) => new Promise<HTMLImageElement | null>(done => {
+  const img = new Image()
+  img.onload = () => done(img); img.onerror = () => done(null); setTimeout(() => done(null), 55000)
+  img.src = `/api/art?id=${id}`
 })
 
-export async function cards(s: Section, date: string, flags: Map<string, string>, theme: number, key: string): Promise<string[]> {
+// قص من المنتصف بدل المط
+function drawCover(x: CanvasRenderingContext2D, img: HTMLImageElement, dx: number, dy: number, dw: number, dh: number) {
+  const k = Math.max(dw / img.width, dh / img.height), sw = dw / k, sh = dh / k
+  x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, dx, dy, dw, dh)
+}
+
+export async function cards(s: Section, date: string, flags: Map<string, string>, theme: number, _key?: string): Promise<string[]> {
   const rows = s.rows ?? []
   if (!rows.length) return []
-  const bg = await art(s.id, key), accent = ACCENTS[theme % ACCENTS.length], out: string[] = []
+  const bg = await art(s.id), accent = ACCENTS[theme % ACCENTS.length], out: string[] = []
   for (let p = 0; p * 4 < rows.length; p++) {
     const part = rows.slice(p * 4, p * 4 + 4), top = bg ? 830 : 330
     const c = document.createElement('canvas'); c.width = 1080; c.height = top + Math.ceil(part.length / 2) * 330 + 70
@@ -30,7 +32,7 @@ export async function cards(s: Section, date: string, flags: Map<string, string>
     text('موجز العراق', 104, 540, 135)
     fill(accent, 40, 165, 1000, 5); text(`المشهد الدولي - WarEra  •  ${date}`, 30, 540, 208); fill(accent, 40, 225, 1000, 5)
     text(TITLE[s.id] ?? s.title, 62, 540, 300, accent)
-    if (bg) { x.drawImage(bg, 40, 325, 1000, 480); x.strokeRect(40, 325, 1000, 480) }
+    if (bg) { drawCover(x, bg, 40, 325, 1000, 480); x.strokeRect(40, 325, 1000, 480) }
     part.forEach((r: Row, i) => {
       const w = part.length === 1 ? 1000 : 490, left = part.length === 1 ? 40 : i % 2 ? 40 : 550
       const y = top + Math.floor(i / 2) * 330, mid = left + w / 2
