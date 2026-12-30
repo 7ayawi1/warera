@@ -1,5 +1,6 @@
 import { Data, Ev, Settings, time } from './api'
-export type Section = { id: string; title: string; lead?: string; items: string[] }
+export type Row = { a: string; b?: string; verb: string; time: string }
+export type Section = { id: string; title: string; lead?: string; items: string[]; rows?: Row[] }
 export type Article = { title: string; intro: string; sections: Section[] }
 
 const LABEL: Record<string, string> = { warDeclared: 'إعلان حرب', peace_agreement: 'اتفاق سلام', peaceMade: 'اتفاق سلام',
@@ -55,25 +56,49 @@ export function build(data: Data, events: Ev[], mine: string[]): Article {
   const me = data.names.get(c._id) ?? c.name
   const indicators = [c.money != null && `الخزينة: ${fmt(c.money)}`, c.currentPopulation != null && `السكان: ${fmt(c.currentPopulation)}`,
     c.allies && `الحلفاء: ${c.allies.length}`, c.warsWith && `الحروب: ${c.warsWith.length}`].filter(Boolean) as string[]
+  const toRow = (e: Ev): Row => {
+    const { at, def, won, lost } = sides(e), country = name(e.d.country)
+    const verb: Record<string, string> = { battleOpened: 'يهاجم', warDeclared: 'حرب على', defensivePactFormed: 'حلف دفاع',
+      defensivePactBroken: 'فسخ الحلف', peaceMade: 'سلام', countryMoneyTransfer: `${fmt(Number(e.d.money) || 0)} ←`,
+      allianceMemberJoined: 'انضمام', allianceMemberLeft: 'مغادرة', newPresident: 'رئيس جديد', regionTransfer: 'إقليم' }
+    const [a, b] = won ? [won, lost] : at ? [at, def] : country ? [country, undefined] : [e.names[0], e.names[1]]
+    return { a: a ?? '', b, verb: won ? 'ينتصر' : verb[e.type] ?? LABEL[e.type] ?? e.type, time: time(e.at) }
+  }
+  // القراءة التحليلية: عدّ من السجل نفسه
+  const ours = (n?: string) => !!n && mine.some(i => data.names.get(i) === n)
+  const w = ended.filter(e => ours(sides(e).won)).length, l = ended.filter(e => ours(sides(e).lost)).length
+  const atk = opened.filter(e => ours(sides(e).at)).length, hit = opened.filter(e => ours(sides(e).def)).length
+  const read = [
+    ended.length ? (w > l ? `الكفة اليوم لنا: ${w} انتصار مقابل ${l} خسارة.` : w < l ? `يوم صعب على الحلف: ${l} خسارة مقابل ${w} انتصار، والرد مطلوب.` : `تعادل في الميدان: ${w} مقابل ${l}.`) : 'هدوء في نتائج المعارك.',
+    opened.length ? (atk >= hit ? `المبادرة بيد الحلف، فقد فتح ${atk} من المعارك الجديدة وتعرّض لـ${hit}.` : `الضغط يتزايد: ${hit} معارك فُتحت على الحلف مقابل ${atk} فتحها.`) : '',
+  ].filter(Boolean).join(' ')
   const sections: Section[] = [
-    { id: 'top', title: 'خبر اليوم', lead: lead.t, items: lead.items },
-    { id: 'world', title: 'نبض العالم', items: diplo.map(line) },
+    { id: 'top', title: 'خبر اليوم', lead: lead.t, items: lead.items, rows: (best && best[1].length > 1 ? best[1] : [top]).map(toRow) },
+    { id: 'world', title: 'نبض العالم', items: diplo.map(line), rows: diplo.map(toRow) },
     { id: 'money', title: 'المشهد الاقتصادي', lead: money.length ? `عدد التحويلات: ${money.length}${total ? `، بمجموع ${fmt(total)} عملة` : ''}` : '',
-      items: [...transfers, ...Object.entries(got).sort((a, b) => b[1] - a[1]).map(([k, v]) => `مجموع ما استقبلته ${k}: ${fmt(v)} عملة`)] },
-    { id: 'radar', title: 'رادار المعارك', lead: ended.length ? `المعارك المنتهية: ${ended.length}` : '', items: ended.map(line) },
-    { id: 'front', title: 'جبهة مفتوحة', lead: opened.length ? `المعارك الجديدة: ${opened.length}` : '', items: opened.map(line) },
+      items: [...transfers, ...Object.entries(got).sort((a, b) => b[1] - a[1]).map(([k, v]) => `مجموع ما استقبلته ${k}: ${fmt(v)} عملة`)], rows: money.map(toRow) },
+    { id: 'radar', title: 'رادار المعارك', lead: ended.length ? `المعارك المنتهية: ${ended.length}` : '', items: ended.map(line), rows: ended.map(toRow) },
+    { id: 'front', title: 'جبهة مفتوحة', lead: opened.length ? `المعارك الجديدة: ${opened.length}` : '', items: opened.map(line), rows: opened.map(toRow) },
     { id: 'ind', title: `مؤشرات ${me}`, items: indicators },
+    { id: 'read', title: 'قراءة تحليلية', items: [read] },
   ].filter(s => s.items.length)
   const intro = `يرصد هذا العدد أخبار ${me} وحلفائه: المعارك المنتهية ${ended.length}، والمعارك الجديدة ${opened.length}، والأحداث الدبلوماسية ${diplo.length}، وتحويلات الأموال ${money.length}. أبرز ما في السجل: ${lead.t}.`
   return { title: lead.t, intro, sections }
 }
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-export function html(a: Article, s: Settings, date: string, ids = false, pics: Record<string, string[]> = {}) {
-  return `<h2>${esc(a.title)}</h2><p><strong>موجز العراق</strong> | العدد ${esc(s.issue || '1')} | ${date}<br>المشهد الدولي - WarEra</p><p>${esc(a.intro)}</p>`
-    + `<h3>في هذا العدد</h3><ul>${a.sections.map(x => `<li>${esc(x.title)}</li>`).join('')}</ul>`
-    + a.sections.map(x => `<h3${ids ? ` id="${x.id}"` : ''}>${esc(x.title)}</h3>${(pics[x.id] ?? []).map((src, i) => `<a href="${src}" download="mojaz-${x.id}-${i + 1}.png"><img src="${src}" alt="${esc(x.title)}"></a>`).join('')}${x.lead ? `<p><strong>${esc(x.lead)}</strong></p>` : ''}<ul>${x.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')
-    + `<h3>ختام تحريري</h3><p>إدارة التحرير: ${esc(s.editor || 'موجز العراق')}. الأرقام والتوقيتات (بغداد) من سجل WarEra.</p>`
+const SLOGANS = (n: string) => [`${n}: إذا اجتمعت الرايات تراجعت الأعداء.`, `في ${n} لا يُترك حليف وحده.`,
+  `${n} تكتب يومها بالفعل قبل القول.`, `من صادق ${n} أمِن، ومن عاداها فليحسب خطوته.`, `راية واحدة، جبهة واحدة: ${n}.`]
+const ICONS: Record<string, string> = { top: '🔥', world: '🌍', money: '💰', radar: '🏆', front: '⚔️', ind: '📊', read: '🧭' }
+
+export function html(a: Article, s: Settings, date: string, pics: Record<string, string[]> = {}, seed = 0) {
+  const r = ' style="text-align: right"', p = (t: string) => `<p${r}>${t}</p>`, ally = s.alliance || 'باستا'
+  const quote = (i: number) => `<blockquote>${p(`<strong>« ${esc(SLOGANS(ally)[(seed + i) % 5])} »</strong>`)}</blockquote>`
+  return `<h2${r}>${esc(a.title)}</h2>${p(`<strong>موجز العراق</strong> | العدد ${esc(s.issue || '1')} | ${date}`)}${quote(0)}${p(esc(a.intro))}`
+    + a.sections.map(x => `<hr><h3${r}>${ICONS[x.id] ?? ''} ${esc(x.title)}</h3>`
+      + (pics[x.id]?.length ? pics[x.id].map(src => `<img src="${src}">`).join('') + (x.lead ? p(`<strong>${esc(x.lead)}</strong>`) : '')
+        : (x.lead ? p(`<strong>${esc(x.lead)}</strong>`) : '') + x.items.map(i => p(esc(i))).join(''))).join('')
+    + `<hr>${quote(2)}${s.song ? p(`🎵 <a href="${esc(s.song)}">نشيد العدد</a>`) : ''}${p(`إدارة التحرير: ${esc(s.editor || 'موجز العراق')}`)}`
 }
 
 const nums = (t: string) => t.replace(/,/g, '').match(/\d+/g) ?? []
@@ -91,17 +116,3 @@ export async function polish(a: Article, s: Settings): Promise<Article> {
   return { ...a, title, intro: rest.join(' ') }
 }
 
-export const imageUrl = (s: Settings) => {
-  const p = encodeURIComponent('newspaper editorial cover, symbolic world map centered on Iraq, war room lighting, red white black green, no text')
-  return s.aiKey ? `https://gen.pollinations.ai/image/${p}?width=1024&height=576&key=${encodeURIComponent(s.aiKey)}` : `https://image.pollinations.ai/prompt/${p}?width=1024&height=576`
-}
-export function placeholder(title: string) {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 576
-  const x = c.getContext('2d')!
-  x.fillStyle = '#f3f1ea'; x.fillRect(0, 0, 1024, 576)
-  ;['#b3202a', '#111', '#2f7d4f'].forEach((col, k) => { x.fillStyle = col; x.fillRect(0, 500 + k * 26, 1024, 26) })
-  x.fillStyle = '#111'; x.textAlign = 'center'; x.direction = 'rtl'
-  x.font = '600 90px serif'; x.fillText('موجز العراق', 512, 180)
-  x.font = '600 44px sans-serif'; x.fillText(title, 512, 330, 920)
-  return c.toDataURL('image/png')
-}

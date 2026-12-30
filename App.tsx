@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { IRAQ, Data, Ev, Settings, load, day } from './api'
-import { Article, build, polish, html, imageUrl, placeholder } from './write'
+import { Article, build, polish, html } from './write'
 import { cards } from './card'
 import './index.css'
 
@@ -18,7 +18,7 @@ function App() {
   const [s, setS] = useState(saved)
   const [data, setData] = useState<Data>()
   const [error, setError] = useState(''), [date, setDate] = useState('')
-  const [a, setA] = useState<Article>(), [img, setImg] = useState(''), [msg, setMsg] = useState('')
+  const [a, setA] = useState<Article>(), [pics, setPics] = useState<Record<string, string[]>>({}), [links, setLinks] = useState<Record<string, string[]>>({}), [seed, setSeed] = useState(0), [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false), [open, setOpen] = useState(false)
   const refresh = () => { setError(''); setData(undefined); setA(undefined); load(s).then(d => { setData(d); setDate(d.events[0] ? day(d.events[0].at) : '') }, e => setError(e.message)) }
   useEffect(refresh, [s])
@@ -29,9 +29,17 @@ function App() {
       .sort((x, y) => x.at.localeCompare(y.at))
     if (!events.length) { setA(undefined); setMsg('لا توجد أحداث في السجل عن العراق وحلفائه في هذا اليوم.'); return }
     let art = build(data!, events, mine), note = ''
-    setA(art); setImg(imageUrl(s))
+    setA(art); setPics({}); setLinks({})
+    const n = Math.floor(Math.random() * 100); setSeed(n)
+    await document.fonts.load("600 40px 'Reem Kufi'", 'موجز')
+    const made = Object.fromEntries(art.sections.map((x, i) => [x.id, cards(x, date, data!.flags, n + i, 'موجز العراق')]))
+    setPics(made)
+    if (s.imgKey) { setBusy(true); setMsg('يرفع الصور…')
+      try { setLinks(Object.fromEntries(await Promise.all(Object.entries(made).map(async ([k, v]) => [k, await Promise.all(v.map(upload))])))) }
+      catch (e) { note = `تعذر رفع الصور: ${(e as Error).message}. ` }
+      setBusy(false) }
     if (s.aiKey) { setBusy(true); setMsg('يكتب العنوان والمقدمة…')
-      try { art = await polish(art, s); setA(art) } catch (e) { note = `تعذرت صياغة الذكاء الاصطناعي: ${(e as Error).message}. بقيت المقدمة الآلية.` }
+      try { art = await polish(art, s); setA(art) } catch (e) { note += `تعذرت صياغة الذكاء الاصطناعي: ${(e as Error).message}. بقيت المقدمة الآلية.` }
       setBusy(false) }
     if (data!.more && date === day(data!.events[data!.events.length - 1].at)) note += ' قد يكون سجل هذا اليوم ناقصاً.'
     setMsg(note)
@@ -41,14 +49,19 @@ function App() {
       'text/plain': new Blob([h.replace(/<\/(h2|h3|p|li)>|<br>/g, '\n').replace(/<[^>]+>/g, '')], { type: 'text/plain' }) })]); setMsg('تم النسخ') }
     catch { setMsg('تعذر النسخ من المتصفح.') }
   }
-  async function download() {
-    try { const r = await fetch(img); if (!r.ok) throw 0
-      const u = URL.createObjectURL(await r.blob())
-      Object.assign(document.createElement('a'), { href: u, download: 'mojaz-cover.png' }).click()
-      setTimeout(() => URL.revokeObjectURL(u), 1000) } catch { window.open(img) }
+  async function upload(src: string) {
+    const body = new FormData(); body.append('image', src.split(',')[1])
+    const r = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(s.imgKey!)}`, { method: 'POST', body })
+    if (!r.ok) throw new Error(`خطأ ${r.status}`)
+    return (await r.json()).data.url as string
   }
-  const pics = a && data ? Object.fromEntries(a.sections.map(x => [x.id, cards(x, date, data.flags)])) : {}
-  const out = a ? html(a, s, date, true, pics) : ''
+  async function downloadAll() {
+    for (const [k, v] of Object.entries(pics)) for (const [i, src] of v.entries()) {
+      Object.assign(document.createElement('a'), { href: src, download: `mojaz-${k}-${i + 1}.png` }).click()
+      await new Promise(done => setTimeout(done, 700))
+    }
+  }
+  const out = a ? html(a, s, date, pics, seed) : ''
 
   return <div className="max-w-3xl mx-auto p-3">
     <header className="text-center border-y-4 border-double border-black py-3">
@@ -68,17 +81,15 @@ function App() {
     <p role="status">{msg}</p>
     {a && <main className="paper">
       <nav className="flex flex-wrap gap-2 mb-3">{a.sections.map(x => <a key={x.id} className="underline" href={`#${x.id}`}>{x.title}</a>)}</nav>
-      <img className="w-full aspect-video object-cover mb-3" src={img} alt={a.title} onError={() => setImg(placeholder(a.title))} />
-      <p className="text-sm">اضغط أي صورة لتحميلها.</p>
       <article dangerouslySetInnerHTML={{ __html: out }} />
-      <div className="flex gap-2 mt-4"><button className="btn main" onClick={() => copyText(html(a, s, date))}>⎘ نسخ HTML</button><button className="btn" onClick={download}>تحميل الصورة</button></div>
+      <div className="flex gap-2 mt-4"><button className="btn main" onClick={() => copyText(html(a, s, date, links, seed))}>⎘ نسخ HTML</button><button className="btn" onClick={downloadAll}>تحميل كل الصور</button></div>
     </main>}
     {data && <button className="underline text-sm mt-4" onClick={() => navigator.clipboard.writeText(JSON.stringify([...new Map(data.raw.map(e => [e.data?.type, e])).values()])).then(() => setMsg('نُسخت عينة السجل'), () => setMsg('تعذر النسخ'))}>نسخ عينة من السجل الخام</button>}
     {open && <div className="fixed inset-0 bg-black/60 grid place-items-center p-4 overflow-auto">
       <form className="paper w-full max-w-md grid gap-2" onSubmit={e => { e.preventDefault()
         const f = Object.fromEntries(new FormData(e.currentTarget)) as unknown as Settings
         f.countryId ||= IRAQ; try { localStorage.setItem('settings', JSON.stringify(f)) } catch {} setS(f); setOpen(false) }}>
-        {([['issue', 'رقم العدد'], ['editor', 'اسم المحرر / الدولة'], ['countryId', 'معرف الدولة'], ['apiKey', 'مفتاح WarEra (اختياري)'], ['aiKey', 'مفتاح Pollinations']] as const).map(([k, l]) =>
+        {([['issue', 'رقم العدد'], ['editor', 'اسم المحرر / الدولة'], ['alliance', 'اسم التحالف'], ['song', 'رابط أغنية (اختياري)'], ['imgKey', 'مفتاح imgbb (للصق الصور)'], ['countryId', 'معرف الدولة'], ['apiKey', 'مفتاح WarEra (اختياري)'], ['aiKey', 'مفتاح Pollinations']] as const).map(([k, l]) =>
           <label key={k}>{l}<input name={k} type={/key/i.test(k) ? 'password' : 'text'} defaultValue={s[k]} /></label>)}
         <button className="btn main">حفظ</button>
       </form></div>}

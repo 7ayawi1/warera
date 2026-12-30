@@ -1,6 +1,6 @@
 export const IRAQ = '683ddd2c24b5a2e114af15c3'
 export type Obj = Record<string, any>
-export type Settings = { apiKey: string; countryId: string; aiKey: string; editor?: string; issue?: string }
+export type Settings = { apiKey: string; countryId: string; aiKey: string; editor?: string; issue?: string; alliance?: string; song?: string; imgKey?: string }
 export type Ev = { id: string; type: string; at: string; d: Obj; ids: string[]; names: string[]; region: string }
 
 async function trpc(path: string, input: Obj, s: Settings): Promise<any> {
