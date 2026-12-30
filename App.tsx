@@ -66,7 +66,7 @@ function App() {
       <article dangerouslySetInnerHTML={{ __html: out }} />
       <div className="flex gap-2 mt-4"><button className="btn main" onClick={() => copyText(html(a, s, date))}>⎘ نسخ HTML</button><button className="btn" onClick={download}>تحميل الصورة</button></div>
     </main>}
-    {data && <button className="underline text-sm mt-4" onClick={() => navigator.clipboard.writeText(JSON.stringify(data.raw.slice(0, 8))).then(() => setMsg('نُسخت عينة السجل'), () => setMsg('تعذر النسخ'))}>نسخ عينة من السجل الخام</button>}
+    {data && <button className="underline text-sm mt-4" onClick={() => navigator.clipboard.writeText(JSON.stringify([...new Map(data.raw.map(e => [e.data?.type, e])).values()])).then(() => setMsg('نُسخت عينة السجل'), () => setMsg('تعذر النسخ'))}>نسخ عينة من السجل الخام</button>}
     {open && <div className="fixed inset-0 bg-black/60 grid place-items-center p-4 overflow-auto">
       <form className="paper w-full max-w-md grid gap-2" onSubmit={e => { e.preventDefault()
         const f = Object.fromEntries(new FormData(e.currentTarget)) as unknown as Settings

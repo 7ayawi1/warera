@@ -13,20 +13,28 @@ const field = (d: Record<string, any>, re: RegExp) => Object.entries(d).find(([k
 
 export function build(data: Data, events: Ev[], scope: string): Article {
   const name = (v: any) => data.names.get(v?._id ?? v?.country ?? v)
-  const line = (e: Ev) => {
-    const winner = name(field(e.d, /^winner/i)), at = name(field(e.d, /^attacker/i)), def = name(field(e.d, /^defender/i))
-    const who = at && def ? `${at} ضد ${def}` : e.names.join(' و')
-    return `${time(e.at)}: ${LABEL[e.type] ?? e.type}${who ? `، ${who}` : ''}${e.region ? ` في ${e.region}` : ''}${winner ? `. الفائز: ${winner}` : ''}`
+  const sides = (e: Ev) => {
+    const at = name(e.d.attackerCountry), def = name(e.d.defenderCountry)
+    const won = e.d.wonBy === 'attacker' ? at : e.d.wonBy === 'defender' ? def : undefined
+    return { at, def, won, lost: won === at ? def : at }
   }
+  const text = (e: Ev) => {
+    const { at, def, won, lost } = sides(e), where = e.region ? ` في ${e.region}` : ''
+    if (won && lost) return `فوز ${won} على ${lost}${where}`
+    if (e.type === 'battleOpened' && at && def) return `${at} تفتح معركة ضد ${def}${where}`
+    if (e.type === 'warDeclared' && at && def) return `${at} تعلن الحرب على ${def}`
+    return `${LABEL[e.type] ?? e.type}${e.names.length === 2 ? ` بين ${e.names.join(' و')}` : e.names.length ? `: ${e.names.join('، ')}` : ''}${where}`
+  }
+  const line = (e: Ev) => `${time(e.at)}: ${text(e)}`
   const pick = (re: RegExp) => events.filter(e => re.test(e.type))
   const ended = pick(/^battleEnded$/), opened = pick(/^battleOpened$/), money = pick(/^countryMoneyTransfer$/)
   const diplo = pick(/pact|alliance|peace|warDeclared/i)
   const wins: Record<string, Ev[]> = {}
-  ended.forEach(e => { const w = name(field(e.d, /^winner/i)); if (w) (wins[w] ??= []).push(e) })
+  ended.forEach(e => { const w = sides(e).won; if (w) (wins[w] ??= []).push(e) })
   const best = Object.entries(wins).sort((a, b) => b[1].length - a[1].length)[0]
   const top = pick(/^warDeclared$/)[0] ?? ended[0] ?? diplo[0] ?? events[0]
   const lead = best && best[1].length > 1 ? { t: `${best[0]}: عدد الانتصارات ${best[1].length}`, items: best[1].map(line) }
-    : { t: `${LABEL[top.type] ?? top.type}: ${top.names.join(' و')}`, items: [line(top)] }
+    : { t: text(top), items: [line(top)] }
 
   const got: Record<string, number> = {}
   let total = 0

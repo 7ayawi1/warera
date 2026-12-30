@@ -32,8 +32,8 @@ export async function load(s: Settings) {
     const d: Obj = e.data ?? {}
     const found = JSON.stringify([e.countries, d]).match(/[a-f0-9]{24}/g) ?? []
     const ids = [...new Set(found.filter(i => names.has(i)))]
-    const rid = found.find(i => regions[i])
-    return { id: e._id, type: d.type ?? e.type, at: e.createdAt, d, ids, names: ids.map(i => names.get(i)!), region: rid ? regions[rid].name : '' }
+    const rid = d.defenderRegion ?? d.region
+    return { id: e._id, type: d.type ?? e.type, at: e.createdAt, d, ids, names: ids.map(i => names.get(i)!), region: regions[rid]?.name ?? '' }
   })
   return { c, names, events, raw, warning, more: !!cursor }
 }
