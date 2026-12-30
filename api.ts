@@ -13,9 +13,11 @@ const tz = { timeZone: 'Asia/Baghdad' }
 export const time = (v: string) => new Date(v).toLocaleTimeString('en-GB', { ...tz, hour: '2-digit', minute: '2-digit' })
 export const day = (v: string) => new Date(v).toLocaleDateString('en-CA', tz)
 
+// رمز بريطانيا الصحيح للعلم هو GB
+const iso = (x: Obj) => String(x.code).toUpperCase().replace(/^UK$/, 'GB')
 const regionNames = new Intl.DisplayNames(['ar'], { type: 'region' })
 function arabic(x: Obj): string {
-  try { const n = regionNames.of(String(x.code).toUpperCase()); return n && n.length > 2 ? n : x.name } catch { return x.name }
+  try { const n = regionNames.of(iso(x)); return n && n.length > 2 ? n : x.name } catch { return x.name }
 }
 
 export async function load(s: Settings) {
@@ -24,7 +26,7 @@ export async function load(s: Settings) {
   const regions: Obj = await trpc('region.getRegionsObject', {}, s).catch(() => ({}))
   const names = new Map<string, string>(all.map(x => [x._id, arabic(x)]))
   const flags = new Map<string, string>(all.map(x => [names.get(x._id)!,
-    String.fromCodePoint(...[...String(x.code).toUpperCase()].map(ch => 127397 + ch.charCodeAt(0)))]))
+    String.fromCodePoint(...[...iso(x)].map(ch => 127397 + ch.charCodeAt(0)))]))
   const raw: Obj[] = []
   let cursor: string | undefined, warning = ''
   try {
