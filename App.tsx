@@ -1,28 +1,34 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { IRAQ, Data, Settings, load, day } from './api'
+import { IRAQ, Data, Ev, Settings, load, day } from './api'
 import { Article, build, polish, html, imageUrl, placeholder } from './write'
+import { cards } from './card'
 import './index.css'
 
 const saved = (): Settings => { const d = { apiKey: '', countryId: IRAQ, aiKey: '' }
   try { return { ...d, ...JSON.parse(localStorage.getItem('settings') || '{}') } } catch { return d } }
-const SCOPES = [['iraq', 'العراق'], ['allies', 'التحالف'], ['world', 'العالم']]
+
+// أطراف الحدث نفسه، لا كل أعضاء التحالف المذكورين في السجل
+const parties = (e: Ev): string[] => {
+  const p = [e.d.attackerCountry, e.d.defenderCountry, e.d.country, ...(e.d.countries ?? [])].filter(Boolean)
+  return p.length ? p : e.ids
+}
 
 function App() {
   const [s, setS] = useState(saved)
   const [data, setData] = useState<Data>()
-  const [error, setError] = useState(''), [scope, setScope] = useState('world'), [date, setDate] = useState('')
+  const [error, setError] = useState(''), [date, setDate] = useState('')
   const [a, setA] = useState<Article>(), [img, setImg] = useState(''), [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false), [open, setOpen] = useState(false)
   const refresh = () => { setError(''); setData(undefined); setA(undefined); load(s).then(d => { setData(d); setDate(d.events[0] ? day(d.events[0].at) : '') }, e => setError(e.message)) }
   useEffect(refresh, [s])
 
   async function generate() {
-    const mine = [s.countryId, ...(scope === 'allies' ? data!.c.allies ?? [] : [])]
-    const events = data!.events.filter(e => day(e.at) === date && (scope === 'world' || e.ids.some(i => mine.includes(i))))
+    const mine = [s.countryId, ...(data!.c.allies ?? [])]
+    const events = data!.events.filter(e => day(e.at) === date && parties(e).some(i => mine.includes(i)))
       .sort((x, y) => x.at.localeCompare(y.at))
-    if (!events.length) { setA(undefined); setMsg('لا توجد أحداث في السجل لهذا اليوم والنطاق.'); return }
-    let art = build(data!, events, SCOPES.find(x => x[0] === scope)![1]), note = ''
+    if (!events.length) { setA(undefined); setMsg('لا توجد أحداث في السجل عن العراق وحلفائه في هذا اليوم.'); return }
+    let art = build(data!, events, mine), note = ''
     setA(art); setImg(imageUrl(s))
     if (s.aiKey) { setBusy(true); setMsg('يكتب العنوان والمقدمة…')
       try { art = await polish(art, s); setA(art) } catch (e) { note = `تعذرت صياغة الذكاء الاصطناعي: ${(e as Error).message}. بقيت المقدمة الآلية.` }
@@ -41,7 +47,8 @@ function App() {
       Object.assign(document.createElement('a'), { href: u, download: 'mojaz-cover.png' }).click()
       setTimeout(() => URL.revokeObjectURL(u), 1000) } catch { window.open(img) }
   }
-  const out = a ? html(a, s, date, true) : ''
+  const pics = a && data ? Object.fromEntries(a.sections.map(x => [x.id, cards(x, date, data.flags)])) : {}
+  const out = a ? html(a, s, date, true, pics) : ''
 
   return <div className="max-w-3xl mx-auto p-3">
     <header className="text-center border-y-4 border-double border-black py-3">
@@ -50,7 +57,6 @@ function App() {
       <p className="text-sm">المشهد الدولي - WarEra | العدد {s.issue || '1'} | {date}</p>
     </header>
     <div className="flex flex-wrap gap-2 my-3">
-      {SCOPES.map(([k, l]) => <button key={k} className={`btn ${scope === k ? 'on' : ''}`} onClick={() => setScope(k)}>{l}</button>)}
       <input type="date" className="!w-auto" value={date} onChange={e => setDate(e.target.value)} />
       <button className="btn main" disabled={!data || busy} onClick={generate}>توليد العدد</button>
       <button className="btn" onClick={refresh}>تحديث</button>
@@ -63,6 +69,7 @@ function App() {
     {a && <main className="paper">
       <nav className="flex flex-wrap gap-2 mb-3">{a.sections.map(x => <a key={x.id} className="underline" href={`#${x.id}`}>{x.title}</a>)}</nav>
       <img className="w-full aspect-video object-cover mb-3" src={img} alt={a.title} onError={() => setImg(placeholder(a.title))} />
+      <p className="text-sm">اضغط أي صورة لتحميلها.</p>
       <article dangerouslySetInnerHTML={{ __html: out }} />
       <div className="flex gap-2 mt-4"><button className="btn main" onClick={() => copyText(html(a, s, date))}>⎘ نسخ HTML</button><button className="btn" onClick={download}>تحميل الصورة</button></div>
     </main>}

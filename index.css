@@ -10,3 +10,4 @@ h1,h2,h3{font-family:'Reem Kufi',sans-serif}
 .paper h3{font-size:1.2rem;margin-top:1.4rem;border-bottom:2px solid #2f7d4f;scroll-margin-top:1rem}
 .paper p{margin:.6rem 0}.paper ul{list-style:disc;padding-inline-start:1.2rem}
 input{width:100%;border:1px solid #777;padding:.5rem;background:#fff}
+.paper article img{width:100%;margin:.6rem 0}

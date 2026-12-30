@@ -11,7 +11,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 // لا نستنتج شيئاً: القيمة تؤخذ فقط من حقل اسمه صريح
 const field = (d: Record<string, any>, re: RegExp) => Object.entries(d).find(([k]) => re.test(k))?.[1]
 
-export function build(data: Data, events: Ev[], scope: string): Article {
+export function build(data: Data, events: Ev[], mine: string[]): Article {
   const name = (v: any) => data.names.get(v?._id ?? v?.country ?? v)
   const sides = (e: Ev) => {
     const at = name(e.d.attackerCountry), def = name(e.d.defenderCountry)
@@ -35,42 +35,44 @@ export function build(data: Data, events: Ev[], scope: string): Article {
   const ended = pick(/^battleEnded$/), opened = pick(/^battleOpened$/), money = pick(/^countryMoneyTransfer$/)
   const diplo = pick(/pact|alliance|peace|warDeclared|regionTransfer|newPresident/i)
   const wins: Record<string, Ev[]> = {}
-  ended.forEach(e => { const w = sides(e).won; if (w) (wins[w] ??= []).push(e) })
+  ended.forEach(e => { const w = sides(e).won; if (w && mine.some(i => data.names.get(i) === w)) (wins[w] ??= []).push(e) })
   const best = Object.entries(wins).sort((a, b) => b[1].length - a[1].length)[0]
-  const top = pick(/^warDeclared$/)[0] ?? ended[0] ?? diplo[0] ?? events[0]
-  const lead = best && best[1].length > 1 ? { t: `${best[0]}: عدد الانتصارات ${best[1].length}`, items: best[1].map(line) }
+  const own = events.filter(e => e.ids.includes(mine[0])), pool = own.length ? own : events
+  const top = pool.find(e => e.type === 'warDeclared') ?? pool.find(e => e.type === 'battleEnded') ?? pool[0]
+  const lead = best && best[1].length > 1 ? { t: `${best[0]} تحقق ${best[1].length === 2 ? 'انتصارين' : `${best[1].length} انتصارات`}`, items: best[1].map(line) }
     : { t: text(top), items: [line(top)] }
 
   const got: Record<string, number> = {}
   let total = 0
   const transfers = money.map(e => {
     const v = Number(field(e.d, /^(money|amount|quantity)$/i))
-    const from = name(field(e.d, /^(from|sender|source)/i)), to = name(field(e.d, /^(to|receiver|recipient|target)/i))
+    const from = name(e.d.countries?.[0]), to = name(e.d.countries?.[1])
     if (v) total += v
     if (v && to) got[to] = (got[to] ?? 0) + v
     return `${time(e.at)}: ${from && to ? `من ${from} إلى ${to}` : `تحويل بين ${e.names.join(' و')}`}${v ? `، ${fmt(v)} عملة` : ''}`
   })
   const c = data.c
+  const me = data.names.get(c._id) ?? c.name
   const indicators = [c.money != null && `الخزينة: ${fmt(c.money)}`, c.currentPopulation != null && `السكان: ${fmt(c.currentPopulation)}`,
     c.allies && `الحلفاء: ${c.allies.length}`, c.warsWith && `الحروب: ${c.warsWith.length}`].filter(Boolean) as string[]
   const sections: Section[] = [
     { id: 'top', title: 'خبر اليوم', lead: lead.t, items: lead.items },
     { id: 'world', title: 'نبض العالم', items: diplo.map(line) },
     { id: 'money', title: 'المشهد الاقتصادي', lead: money.length ? `عدد التحويلات: ${money.length}${total ? `، بمجموع ${fmt(total)} عملة` : ''}` : '',
-      items: Object.keys(got).length ? Object.entries(got).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} استقبلت ${fmt(v)} عملة`) : transfers },
+      items: [...transfers, ...Object.entries(got).sort((a, b) => b[1] - a[1]).map(([k, v]) => `مجموع ما استقبلته ${k}: ${fmt(v)} عملة`)] },
     { id: 'radar', title: 'رادار المعارك', lead: ended.length ? `المعارك المنتهية: ${ended.length}` : '', items: ended.map(line) },
     { id: 'front', title: 'جبهة مفتوحة', lead: opened.length ? `المعارك الجديدة: ${opened.length}` : '', items: opened.map(line) },
-    { id: 'ind', title: `مؤشرات ${c.name}`, items: indicators },
+    { id: 'ind', title: `مؤشرات ${me}`, items: indicators },
   ].filter(s => s.items.length)
-  const intro = `يرصد هذا العدد ${scope}: المعارك المنتهية ${ended.length}، والمعارك الجديدة ${opened.length}، والأحداث الدبلوماسية ${diplo.length}، وتحويلات الأموال ${money.length}. أبرز ما في السجل: ${lead.t}.`
+  const intro = `يرصد هذا العدد أخبار ${me} وحلفائه: المعارك المنتهية ${ended.length}، والمعارك الجديدة ${opened.length}، والأحداث الدبلوماسية ${diplo.length}، وتحويلات الأموال ${money.length}. أبرز ما في السجل: ${lead.t}.`
   return { title: lead.t, intro, sections }
 }
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-export function html(a: Article, s: Settings, date: string, ids = false) {
+export function html(a: Article, s: Settings, date: string, ids = false, pics: Record<string, string[]> = {}) {
   return `<h2>${esc(a.title)}</h2><p><strong>موجز العراق</strong> | العدد ${esc(s.issue || '1')} | ${date}<br>المشهد الدولي - WarEra</p><p>${esc(a.intro)}</p>`
     + `<h3>في هذا العدد</h3><ul>${a.sections.map(x => `<li>${esc(x.title)}</li>`).join('')}</ul>`
-    + a.sections.map(x => `<h3${ids ? ` id="${x.id}"` : ''}>${esc(x.title)}</h3>${x.lead ? `<p><strong>${esc(x.lead)}</strong></p>` : ''}<ul>${x.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')
+    + a.sections.map(x => `<h3${ids ? ` id="${x.id}"` : ''}>${esc(x.title)}</h3>${(pics[x.id] ?? []).map((src, i) => `<a href="${src}" download="mojaz-${x.id}-${i + 1}.png"><img src="${src}" alt="${esc(x.title)}"></a>`).join('')}${x.lead ? `<p><strong>${esc(x.lead)}</strong></p>` : ''}<ul>${x.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')
     + `<h3>ختام تحريري</h3><p>إدارة التحرير: ${esc(s.editor || 'موجز العراق')}. الأرقام والتوقيتات (بغداد) من سجل WarEra.</p>`
 }
 
