@@ -1,79 +1,78 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { IRAQ, Item, Settings, load, date } from './api'
-import { Article, write, html, imageUrl, placeholder } from './write'
+import { IRAQ, Data, Settings, load, day } from './api'
+import { Article, build, polish, html, imageUrl, placeholder } from './write'
 import './index.css'
 
-const get = (k: string, d: any) => { try { return JSON.parse(localStorage.getItem(k)!) ?? d } catch { return d } }
-const FILTERS = [['all', 'الكل'], ['iraq', 'العراق'], ['alliance', 'التحالف'], ['economy', 'الاقتصاد'], ['fronts', 'الجبهات']]
-type Draft = { id: string; a: Article; note: string; img: string }
+const saved = (): Settings => { const d = { apiKey: '', countryId: IRAQ, aiKey: '' }
+  try { return { ...d, ...JSON.parse(localStorage.getItem('settings') || '{}') } } catch { return d } }
+const SCOPES = [['iraq', 'العراق'], ['allies', 'التحالف'], ['world', 'العالم']]
 
 function App() {
-  const [s, setS] = useState<Settings>(() => get('settings', { apiKey: '', countryId: IRAQ, aiKey: '' }))
-  const [data, setData] = useState<Awaited<ReturnType<typeof load>>>()
-  const [error, setError] = useState(''), [filter, setFilter] = useState('all')
-  const [draft, setDraft] = useState<Draft | undefined>(() => get('draft', undefined))
-  const [busy, setBusy] = useState(''), [msg, setMsg] = useState(''), [open, setOpen] = useState(false)
-
-  const refresh = () => { setError(''); setData(undefined); load(s).then(setData, e => setError(e.message)) }
+  const [s, setS] = useState(saved)
+  const [data, setData] = useState<Data>()
+  const [error, setError] = useState(''), [scope, setScope] = useState('world'), [date, setDate] = useState('')
+  const [a, setA] = useState<Article>(), [img, setImg] = useState(''), [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false), [open, setOpen] = useState(false)
+  const refresh = () => { setError(''); setData(undefined); setA(undefined); load(s).then(d => { setData(d); setDate(d.events[0] ? day(d.events[0].at) : '') }, e => setError(e.message)) }
   useEffect(refresh, [s])
 
-  async function generate(i: Item) {
-    setBusy(i.id); setMsg('')
-    const d = { id: i.id, ...(await write(i, s)), img: imageUrl(i, s) }
-    setDraft(d); setBusy('')
-    try { localStorage.setItem('draft', JSON.stringify({ ...d, img: d.img.split('&key=')[0] })) } catch {}
-    setTimeout(() => document.getElementById('preview')?.scrollIntoView({ behavior: 'smooth' }))
+  async function generate() {
+    const mine = [s.countryId, ...(scope === 'allies' ? data!.c.allies ?? [] : [])]
+    const events = data!.events.filter(e => day(e.at) === date && (scope === 'world' || e.ids.some(i => mine.includes(i))))
+      .sort((x, y) => x.at.localeCompare(y.at))
+    if (!events.length) { setA(undefined); setMsg('لا توجد أحداث في السجل لهذا اليوم والنطاق.'); return }
+    let art = build(data!, events, SCOPES.find(x => x[0] === scope)![1]), note = ''
+    setA(art); setImg(imageUrl(s))
+    if (s.aiKey) { setBusy(true); setMsg('يكتب العنوان والمقدمة…')
+      try { art = await polish(art, s); setA(art) } catch (e) { note = `تعذرت صياغة الذكاء الاصطناعي: ${(e as Error).message}. بقيت المقدمة الآلية.` }
+      setBusy(false) }
+    if (data!.more && date === day(data!.events[data!.events.length - 1].at)) note += ' قد يكون سجل هذا اليوم ناقصاً.'
+    setMsg(note)
   }
-  async function copy() {
-    const h = html(draft!.a)
-    try {
-      await navigator.clipboard.write([new ClipboardItem({
-        'text/html': new Blob([h], { type: 'text/html' }), 'text/plain': new Blob([h.replace(/<\/(h2|p)>/g, '\n').replace(/<[^>]+>/g, '')], { type: 'text/plain' }) })])
-      setMsg('تم النسخ')
-    } catch { setMsg('تعذر النسخ. افتح الموقع عبر https ثم أعد المحاولة.') }
+  async function copyText(h: string) {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([h], { type: 'text/html' }),
+      'text/plain': new Blob([h.replace(/<\/(h2|h3|p|li)>|<br>/g, '\n').replace(/<[^>]+>/g, '')], { type: 'text/plain' }) })]); setMsg('تم النسخ') }
+    catch { setMsg('تعذر النسخ من المتصفح.') }
   }
   async function download() {
-    try {
-      const r = await fetch(draft!.img); if (!r.ok) throw 0
+    try { const r = await fetch(img); if (!r.ok) throw 0
       const u = URL.createObjectURL(await r.blob())
-      Object.assign(document.createElement('a'), { href: u, download: 'mojaz-cover.' + (draft!.img.startsWith('data:') ? 'png' : 'jpg') }).click()
-      setTimeout(() => URL.revokeObjectURL(u), 1000)
-    } catch { window.open(draft!.img) }
+      Object.assign(document.createElement('a'), { href: u, download: 'mojaz-cover.png' }).click()
+      setTimeout(() => URL.revokeObjectURL(u), 1000) } catch { window.open(img) }
   }
-  const items = [...(data?.events ?? []), ...(data?.stats ?? [])].filter(i => filter === 'all' || i.cat.includes(filter))
+  const out = a ? html(a, s, date, true) : ''
 
-  return <div className="max-w-7xl mx-auto p-4">
-    <header className="flex justify-between items-center border-b-4 border-[#b3202a] pb-3 mb-4">
-      <h1 className="text-3xl">موجز العراق</h1>
-      <div className="flex gap-2"><button className="btn" onClick={refresh}>تحديث</button><button className="btn" onClick={() => setOpen(true)}>الإعدادات</button></div>
+  return <div className="max-w-3xl mx-auto p-3">
+    <header className="text-center border-y-4 border-double border-black py-3">
+      <h1 className="text-5xl">موجز العراق</h1>
+      <p>الحقائق أولاً، من سجل اللعبة</p>
+      <p className="text-sm">المشهد الدولي - WarEra | العدد {s.issue || '1'} | {date}</p>
     </header>
-    {error && <p className="card">تعذر تحميل البيانات: {error}. تحقق من معرف الدولة والمفتاح ثم اضغط «تحديث».</p>}
-    {!data && !error && <p>جارٍ تحميل البيانات…</p>}
-    {data && <dl className="flex flex-wrap gap-6 mb-4">{[['الخزينة', data.c.money], ['السكان', data.c.currentPopulation], ['الحلفاء', data.c.allies?.length], ['الحروب', data.c.warsWith?.length]].map(([k, v]) =>
-      <div key={k}><dt className="opacity-70">{k}</dt><dd className="text-2xl">{v == null ? 'غير متاح' : Math.round(v).toLocaleString('en-US')}</dd></div>)}</dl>}
-    {data?.warning && <p className="card mb-3">{data.warning}</p>}
-    <div className="grid gap-4 lg:grid-cols-[9rem_1fr_1.2fr] items-start">
-      <nav className="flex lg:flex-col gap-2 overflow-x-auto">{FILTERS.map(([k, l]) => <button key={k} className={`btn ${filter === k ? 'main' : ''}`} onClick={() => setFilter(k)}>{l}</button>)}</nav>
-      <main className="grid gap-3">{items.map(i => <div key={i.id} className="card">
-        <h2 className="text-lg">{i.title}</h2><p className="opacity-70 text-sm">{i.time ? date(i.time) : 'إحصاءات حالية'}</p>
-        <p className="my-2">{i.facts[i.time ? 2 : 0]}</p>
-        <button className="btn" disabled={!!busy} onClick={() => generate(i)}>{busy === i.id ? 'جارٍ التوليد…' : 'توليد المقال'}</button>
-      </div>)}{data && !items.length && <p>لا توجد عناصر في هذا القسم.</p>}</main>
-      <aside id="preview" className="card">{!draft ? <p>اختر بطاقة واضغط «توليد المقال».</p> : <>
-        <img key={draft.id} className="w-full aspect-video object-cover mb-3" src={draft.img} alt={draft.a.title} onError={() => setDraft({ ...draft, img: placeholder(draft.a.title) })} />
-        <article dangerouslySetInnerHTML={{ __html: html(draft.a) }} />
-        <p className="text-sm opacity-70 mb-2">{draft.note}</p>
-        <div className="flex gap-2 flex-wrap"><button className="btn main" onClick={copy}>⎘ نسخ HTML</button><button className="btn" onClick={download}>تحميل الصورة</button></div>
-        <p role="status">{msg}</p></>}</aside>
+    <div className="flex flex-wrap gap-2 my-3">
+      {SCOPES.map(([k, l]) => <button key={k} className={`btn ${scope === k ? 'on' : ''}`} onClick={() => setScope(k)}>{l}</button>)}
+      <input type="date" className="!w-auto" value={date} onChange={e => setDate(e.target.value)} />
+      <button className="btn main" disabled={!data || busy} onClick={generate}>توليد العدد</button>
+      <button className="btn" onClick={refresh}>تحديث</button>
+      <button className="btn" onClick={() => setOpen(true)}>الإعدادات</button>
     </div>
-    {open && <div className="fixed inset-0 bg-black/70 grid place-items-center p-4">
-      <form className="card w-full max-w-md grid gap-3" onSubmit={e => { e.preventDefault()
+    {error && <p role="alert">تعذر التحميل: {error}</p>}
+    {!data && !error && <p>جارٍ جلب السجل…</p>}
+    {data?.warning && <p role="alert">{data.warning}</p>}
+    <p role="status">{msg}</p>
+    {a && <main className="paper">
+      <nav className="flex flex-wrap gap-2 mb-3">{a.sections.map(x => <a key={x.id} className="underline" href={`#${x.id}`}>{x.title}</a>)}</nav>
+      <img className="w-full aspect-video object-cover mb-3" src={img} alt={a.title} onError={() => setImg(placeholder(a.title))} />
+      <article dangerouslySetInnerHTML={{ __html: out }} />
+      <div className="flex gap-2 mt-4"><button className="btn main" onClick={() => copyText(html(a, s, date))}>⎘ نسخ HTML</button><button className="btn" onClick={download}>تحميل الصورة</button></div>
+    </main>}
+    {data && <button className="underline text-sm mt-4" onClick={() => navigator.clipboard.writeText(JSON.stringify(data.raw.slice(0, 8))).then(() => setMsg('نُسخت عينة السجل'), () => setMsg('تعذر النسخ'))}>نسخ عينة من السجل الخام</button>}
+    {open && <div className="fixed inset-0 bg-black/60 grid place-items-center p-4 overflow-auto">
+      <form className="paper w-full max-w-md grid gap-2" onSubmit={e => { e.preventDefault()
         const f = Object.fromEntries(new FormData(e.currentTarget)) as unknown as Settings
-        f.countryId ||= IRAQ; localStorage.setItem('settings', JSON.stringify(f)); setS(f); setOpen(false) }}>
-        <label>مفتاح WarEra (اختياري)<input name="apiKey" type="password" defaultValue={s.apiKey} /></label>
-        <label>معرف الدولة<input name="countryId" defaultValue={s.countryId} /></label>
-        <label>مفتاح Pollinations (للنص والصورة)<input name="aiKey" type="password" defaultValue={s.aiKey} /></label>
+        f.countryId ||= IRAQ; try { localStorage.setItem('settings', JSON.stringify(f)) } catch {} setS(f); setOpen(false) }}>
+        {([['issue', 'رقم العدد'], ['editor', 'اسم المحرر / الدولة'], ['countryId', 'معرف الدولة'], ['apiKey', 'مفتاح WarEra (اختياري)'], ['aiKey', 'مفتاح Pollinations']] as const).map(([k, l]) =>
+          <label key={k}>{l}<input name={k} type={/key/i.test(k) ? 'password' : 'text'} defaultValue={s[k]} /></label>)}
         <button className="btn main">حفظ</button>
       </form></div>}
   </div>

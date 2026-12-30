@@ -1,9 +1,12 @@
 @import "tailwindcss";
-body{background:#152019;color:#eef0e9;font-family:'IBM Plex Sans Arabic',sans-serif}
-h1,h2{font-family:'Reem Kufi',sans-serif}
-.btn{border:1px solid #4d6654;border-radius:4px;padding:.4rem .8rem;cursor:pointer}
+body{background:#e9ebe6;color:#16201a;font-family:'IBM Plex Sans Arabic',sans-serif}
+h1,h2,h3{font-family:'Reem Kufi',sans-serif}
+.btn{border:1px solid #16201a;padding:.4rem .9rem;cursor:pointer;background:#fff}
 .btn:disabled{opacity:.5}
-.main{background:#b3202a;border-color:#b3202a}
-.card{background:#1e2d23;border-inline-start:4px solid #2f8f55;padding:1rem}
-article h2{font-size:1.5rem;margin-bottom:.5rem}article p{margin-bottom:.7rem;line-height:1.9}
-input{width:100%;background:#152019;border:1px solid #4d6654;padding:.5rem}
+.on{background:#16201a;color:#fff}
+.main{background:#b3202a;border-color:#b3202a;color:#fff}
+.paper{background:#fff;padding:1.25rem;line-height:1.9}
+.paper h2{font-size:1.6rem;line-height:1.5}
+.paper h3{font-size:1.2rem;margin-top:1.4rem;border-bottom:2px solid #2f7d4f;scroll-margin-top:1rem}
+.paper p{margin:.6rem 0}.paper ul{list-style:disc;padding-inline-start:1.2rem}
+input{width:100%;border:1px solid #777;padding:.5rem;background:#fff}
