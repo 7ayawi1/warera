@@ -32,7 +32,9 @@ function App() {
     setA(art); setPics({}); setLinks({})
     const n = Math.floor(Math.random() * 100); setSeed(n)
     await document.fonts.load("600 40px 'Reem Kufi'", 'موجز')
-    const made = Object.fromEntries(art.sections.map((x, i) => [x.id, cards(x, date, data!.flags, n + i, 'موجز العراق')]))
+    setBusy(true); setMsg('يرسم الصور…')
+    const made: Record<string, string[]> = Object.fromEntries(await Promise.all(art.sections.map(async (x, i) => [x.id, await cards(x, date, data!.flags, n + i, s.aiKey)])))
+    setBusy(false); setMsg('')
     setPics(made)
     { setBusy(true); setMsg('يرفع الصور…')
       try { setLinks(Object.fromEntries(await Promise.all(Object.entries(made).map(async ([k, v]) => [k, await Promise.all(v.map(upload))])))) }
@@ -59,7 +61,7 @@ function App() {
   }
   async function downloadAll() {
     for (const [k, v] of Object.entries(pics)) for (const [i, src] of v.entries()) {
-      Object.assign(document.createElement('a'), { href: src, download: `mojaz-${k}-${i + 1}.png` }).click()
+      Object.assign(document.createElement('a'), { href: src, download: `mojaz-${k}-${i + 1}.jpg` }).click()
       await new Promise(done => setTimeout(done, 700))
     }
   }
@@ -84,6 +86,11 @@ function App() {
     {a && <main className="paper">
       <nav className="flex flex-wrap gap-2 mb-3">{a.sections.map(x => <a key={x.id} className="underline" href={`#${x.id}`}>{x.title}</a>)}</nav>
       <article dangerouslySetInnerHTML={{ __html: out }} />
+      {Object.values(links).flat().map((u, i) => <div key={u} className="flex items-center gap-2 mt-2">
+        <img src={u} alt="" style={{ width: 90 }} />
+        <button className="btn" onClick={() => navigator.clipboard.writeText(u).then(() => setMsg(`نُسخ رابط الصورة ${i + 1}`), () => setMsg('تعذر النسخ'))}>نسخ رابط الصورة {i + 1}</button>
+      </div>)}
+      <p role="status">{msg}</p>
       <div className="flex gap-2 mt-4"><button className="btn main" onClick={() => copyText(html(a, s, date, links, seed))}>⎘ نسخ HTML</button><button className="btn" onClick={downloadAll}>تحميل كل الصور</button></div>
     </main>}
     {data && <button className="underline text-sm mt-4" onClick={() => navigator.clipboard.writeText(JSON.stringify([...new Map(data.raw.map(e => [e.data?.type, e])).values()])).then(() => setMsg('نُسخت عينة السجل'), () => setMsg('تعذر النسخ'))}>نسخ عينة من السجل الخام</button>}

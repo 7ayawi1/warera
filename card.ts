@@ -1,32 +1,47 @@
 import type { Section, Row } from './write'
-const TITLE: Record<string, string> = { top: 'خبر اليوم', world: 'حرب ودبلوماسية', money: 'خزائن', radar: 'انتصارات', front: 'جبهات' }
-// [الخلفية، الشريط، الخانة، النص]
-const THEMES = [['#f1e9d8', '#7a1f24', '#fffaf0', '#14120f'], ['#0f1b2d', '#c9a227', '#182a45', '#f5efd9'],
-  ['#10261b', '#b3202a', '#1b3a29', '#ffffff'], ['#1a1a1a', '#d9480f', '#2b2b2b', '#ffffff'], ['#e8eef2', '#1d4e6b', '#ffffff', '#10212d']]
+const TITLE: Record<string, string> = { top: 'خبر اليوم', world: 'حرب ودبلوماسية', money: 'المشهد الاقتصادي', radar: 'رادار المعارك', front: 'جبهة مفتوحة' }
+const ART: Record<string, string> = { top: 'victorious army with tanks on a hill at sunrise', world: 'diplomatic signing table with old map and fountain pen',
+  money: 'stacks of gold coins, ledger book and world map', radar: 'tanks advancing across desert after battle', front: 'soldier with binoculars overlooking a front line at dusk' }
+const ACCENTS = ['#8c1c24', '#173a5e', '#1f5c3a', '#7a4a12', '#4a2560']
 
-export function cards(s: Section, date: string, flags: Map<string, string>, theme: number, brand: string): string[] {
+// رسمة الخلفية اختيارية: إن فشل التحميل تُرسم البطاقة بدونها
+const art = (id: string, key: string) => new Promise<HTMLImageElement | null>(done => {
+  const img = new Image(); img.crossOrigin = 'anonymous'
+  const p = encodeURIComponent(`${ART[id]}, vintage newspaper painted illustration, no text, no flags`)
+  img.onload = () => done(img); img.onerror = () => done(null); setTimeout(() => done(null), 25000)
+  img.src = key ? `https://gen.pollinations.ai/image/${p}?width=1024&height=512&key=${encodeURIComponent(key)}`
+    : `https://image.pollinations.ai/prompt/${p}?width=1024&height=512`
+})
+
+export async function cards(s: Section, date: string, flags: Map<string, string>, theme: number, key: string): Promise<string[]> {
   const rows = s.rows ?? []
-  const [bg, bar, box, ink] = THEMES[theme % THEMES.length]
-  const out: string[] = [], pages = Math.ceil(rows.length / 4)
-  for (let p = 0; p < pages; p++) {
-    const part = rows.slice(p * 4, p * 4 + 4)
-    const c = document.createElement('canvas'); c.width = 1080; c.height = 300 + part.length * 290
+  if (!rows.length) return []
+  const bg = await art(s.id, key), accent = ACCENTS[theme % ACCENTS.length], out: string[] = []
+  for (let p = 0; p * 4 < rows.length; p++) {
+    const part = rows.slice(p * 4, p * 4 + 4), top = bg ? 830 : 330
+    const c = document.createElement('canvas'); c.width = 1080; c.height = top + Math.ceil(part.length / 2) * 330 + 70
     const x = c.getContext('2d')!
-    const text = (t: string, px: number, y: number, at = 540, color = ink, max = 960) => {
-      x.fillStyle = color; x.font = `600 ${px}px 'Reem Kufi', sans-serif`; x.fillText(t, at, y, max) }
-    x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height)
+    const fill = (color: string, ...r: [number, number, number, number]) => { x.fillStyle = color; x.fillRect(...r) }
+    const text = (t: string, size: number, at: number, y: number, color = '#1b1712', max = 1000, font = "'Reem Kufi'") => {
+      x.fillStyle = color; x.font = `600 ${size}px ${font}, serif`; x.fillText(t, at, y, max) }
+    fill('#f3ead6', 0, 0, c.width, c.height)
     x.direction = 'rtl'; x.textAlign = 'center'
-    x.fillStyle = bar; x.fillRect(0, 0, 1080, 190)
-    text(TITLE[s.id] ?? s.title, 90, 110, 540, '#fff'); text(`${brand} | ${date}`, 34, 165, 540, '#fff')
+    x.strokeStyle = '#1b1712'; x.lineWidth = 4; x.strokeRect(16, 16, 1048, c.height - 32)
+    text('موجز العراق', 104, 540, 135)
+    fill(accent, 40, 165, 1000, 5); text(`المشهد الدولي - WarEra  •  ${date}`, 30, 540, 208); fill(accent, 40, 225, 1000, 5)
+    text(TITLE[s.id] ?? s.title, 62, 540, 300, accent)
+    if (bg) { x.drawImage(bg, 40, 325, 1000, 480); x.strokeRect(40, 325, 1000, 480) }
     part.forEach((r: Row, i) => {
-      const y = 220 + i * 290
-      x.fillStyle = box; x.fillRect(30, y, 1020, 270)
-      const side = (name: string, at: number) => { text(flags.get(name) ?? '', 150, y + 170, at); text(name, 40, y + 240, at, ink, 320) }
-      if (r.b) { side(r.a, 860); side(r.b, 220) } else side(r.a, 540)
-      if (r.b) { text(r.verb, 54, y + 130, 540, bar === '#7a1f24' || bar === '#1d4e6b' ? bar : ink, 300) } else text(r.verb, 40, y + 45)
-      text(r.time, 34, y + 200)
+      const w = part.length === 1 ? 1000 : 490, left = part.length === 1 ? 40 : i % 2 ? 40 : 550
+      const y = top + Math.floor(i / 2) * 330, mid = left + w / 2
+      fill('#fffaf0', left, y, w, 310); x.strokeStyle = accent; x.strokeRect(left, y, w, 310)
+      const side = (name: string, at: number) => {
+        text(flags.get(name) ?? '', 118, at, y + 125, '#000', 180, 'sans-serif'); text(name, 34, at, y + 180, '#1b1712', w / 2 - 20) }
+      if (r.b) { side(r.a, mid + w / 4); side(r.b, mid - w / 4) } else side(r.a, mid)
+      fill(accent, left + 30, y + 200, w - 60, 62); text(r.verb, 40, mid, y + 245, '#fff', w - 80)
+      text(r.time, 30, mid, y + 298)
     })
-    out.push(c.toDataURL('image/png'))
+    out.push(c.toDataURL('image/jpeg', 0.9))
   }
   return out
 }
